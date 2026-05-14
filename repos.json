@@ -1,0 +1,23 @@
+{
+  "_": "Index of repos this plugin reviews. Each entry: { repo, name }. `repo` is the GitHub owner/name; `name` is the slug used for the playbook (playbook-<name>.md) and data file (data/<name>.jsonl). Add or remove entries to change scope. The rust-vmm block was auto-populated from `scripts/list-rust-vmm-repos.sh`.",
+  "repos": [
+    { "repo": "cloud-hypervisor/cloud-hypervisor", "name": "cloud-hypervisor" },
+    { "repo": "firecracker-microvm/firecracker",   "name": "firecracker" },
+    { "repo": "cloudflare/quiche",                 "name": "quiche" },
+    { "repo": "jdx/mise",                          "name": "mise" },
+
+    { "repo": "rust-vmm/community",         "name": "rust-vmm-community" },
+    { "repo": "rust-vmm/kvm",                "name": "rust-vmm-kvm" },
+    { "repo": "rust-vmm/kvm-bindings",       "name": "rust-vmm-kvm-bindings" },
+    { "repo": "rust-vmm/vhost",              "name": "rust-vmm-vhost" },
+    { "repo": "rust-vmm/vhost-device",       "name": "rust-vmm-vhost-device" },
+    { "repo": "rust-vmm/vm-memory",          "name": "rust-vmm-vm-memory" },
+    { "repo": "rust-vmm/vm-virtio",          "name": "rust-vmm-vm-virtio" },
+    { "repo": "rust-vmm/vmm-sys-util",       "name": "rust-vmm-vmm-sys-util" },
+    { "repo": "rust-vmm/vmm-reference",      "name": "rust-vmm-vmm-reference" },
+    { "repo": "rust-vmm/linux-loader",       "name": "rust-vmm-linux-loader" },
+    { "repo": "rust-vmm/event-manager",      "name": "rust-vmm-event-manager" },
+    { "repo": "rust-vmm/seccompiler",        "name": "rust-vmm-seccompiler" },
+    { "repo": "rust-vmm/rust-vmm-container", "name": "rust-vmm-rust-vmm-container" }
+  ]
+}

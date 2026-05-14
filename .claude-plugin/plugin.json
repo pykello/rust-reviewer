@@ -1,0 +1,8 @@
+{
+  "name": "rust-reviewer",
+  "description": "Code reviewer for Rust systems projects (cloud-hypervisor, firecracker, rust-vmm, quiche, mise, …), guided by per-repo playbooks distilled from PR review comments.",
+  "version": "0.1.0",
+  "author": {
+    "name": "Ubicloud"
+  }
+}
