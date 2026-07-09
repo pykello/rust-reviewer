@@ -1,6 +1,6 @@
 # rust-vmm/kvm Reviewer Playbook
 
-_Generated from 2,522 entries (1,016 inline / 471 conversation / 103 summary / 236 description / 457 commit / 66 issue_body / 173 issue_comment) by 115 contributors. Last updated: 2026-05-15._
+_Generated from 2,551 entries (1,018 inline / 482 conversation / 105 summary / 242 description / 463 commit / 67 issue_body / 174 issue_comment) by 115 contributors. Last updated: 2026-07-09._
 
 This is the umbrella repo for `kvm-ioctls` and `kvm-bindings`. The crate is intentionally a thin, low-level wrapper around the KVM ioctl API — reviewers expect "what the kernel does" plus a Rust-idiomatic skin (no business logic, no extra validation that KVM already performs). Recurring reviewers: `andreeaflorescu`, `roypat`, `RuoqingHe`, `alxiord`, `acatangiu`, `sboeuf`, `rbradford`, `lauralt`, `dianpopa`.
 
@@ -125,10 +125,10 @@ Walk every rule against the diff. Cite the rule number (e.g. R7) and link to an 
 
 ### R17. Use typed `Cap` enum, `libc::E*` constants, idiomatic enums for state — API design
 **Severity:** major
-**Rule:** Use the `Cap` enum (not raw `u32`) for capability args; use `libc::EFAULT`/`EINVAL`/etc. (not magic numbers like `14`); model state machines as `enum` with explicit transitions, not `impl From<StateA> for StateB`.
+**Rule:** Use the `Cap` enum (not raw `u32`) for capability args; use `libc::EFAULT`/`EINVAL`/etc. (not magic numbers like `14`); model state machines as `enum` with explicit transitions, not `impl From<StateA> for StateB`. When a new `KVM_CAP_*` becomes available in `kvm-bindings`, add a matching `Cap::*` variant so callers use `check_extension(Cap::…)`.
 **Why:** "More of a nit, but can you use `libc::EFAULT` instead of magic numbers (i.e. 14)?"; SEV-launch review: "Modelling the state transitions with the `From` trait is a bit weird … an `Enum` here and explicit transition functions between the states would make the code clearer."
-**How to spot:** Numeric literals where named constants exist; multiple zero-sized types representing states with `impl From<…>` chains.
-**Examples:** PR#100, [rust-vmm/kvm#111](https://github.com/rust-vmm/kvm/pull/111).
+**How to spot:** Numeric literals where named constants exist; multiple zero-sized types representing states with `impl From<…>` chains; a `check_extension(<u32-literal>)` where the constant already exists in kvm-bindings.
+**Examples:** PR#100, [rust-vmm/kvm#111](https://github.com/rust-vmm/kvm/pull/111), [rust-vmm/kvm#378](https://github.com/rust-vmm/kvm/pull/378).
 
 ### R18. Gate optional kernel features behind opt-in Cargo features — Cargo / dependencies
 **Severity:** major
@@ -177,7 +177,7 @@ Walk every rule against the diff. Cite the rule number (e.g. R7) and link to an 
 **Rule:** A doc example that uses an x86_64-only construct (CPUID, MSRs) needs `#[cfg(target_arch = "x86_64")]` inside the example or a separate `aarch64`/`riscv64` example. Avoid duplicating the same example across arches — pick one as the doc example and put the others in unit tests. Use `#` line prefixes to hide setup that shouldn't appear on docs.rs.
 **Why:** Recurring RISC-V enablement reviews (#275, #344, #345, #352) — doc tests broke until each cfg was gated. Also: `cfg`s do show up on docs.rs.
 **How to spot:** Doc example referencing `KVM_X86_*` / `kvm_xsave` / `KvmRegList` / etc. without an arch cfg; the same example body repeated under different `#[cfg(...)]` blocks.
-**Examples:** [rust-vmm/kvm#275](https://github.com/rust-vmm/kvm/pull/275), [rust-vmm/kvm#344](https://github.com/rust-vmm/kvm/pull/344).
+**Examples:** [rust-vmm/kvm#275](https://github.com/rust-vmm/kvm/pull/275), [rust-vmm/kvm#344](https://github.com/rust-vmm/kvm/pull/344), [rust-vmm/kvm#380](https://github.com/rust-vmm/kvm/pull/380#discussion_r3450150475).
 
 ### R25. Cite the kernel API doc, not paste it — Documentation
 **Severity:** major

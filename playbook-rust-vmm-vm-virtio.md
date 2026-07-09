@@ -1,6 +1,6 @@
 # rust-vmm/vm-virtio Reviewer Playbook
 
-_Generated from 2,986 entries (1,225 inline / 700 conversation / 143 summary / 219 description / 443 commit / 79 issue_body / 177 issue_comment) by ~76 contributors. Last updated: 2026-05-15._
+_Generated from 3,009 entries (1,235 inline / 708 conversation / 144 summary / 221 description / 445 commit / 79 issue_body / 177 issue_comment) by ~76 contributors. Last updated: 2026-07-09._
 
 ## How to use this playbook
 Walk every rule against the diff. Cite the rule number (e.g. R7) and link
@@ -147,7 +147,7 @@ bonzini, slp) repeatedly invoke them.
 **Rule:** All public items must have a `///` doc comment with at least one sentence + an example where non-obvious. Crates set `#![deny(missing_docs)]` at the root. URLs in docs use `<...>` so rustdoc treats them as links.
 **Why:** "Please add `#[deny(missing-docs)]` and comment the public interface" is one of the earliest standing asks. Bare URLs were converted to angle-bracketed form to fix `rustdoc::bare_urls` clippy warning on the new `cargo doc` CI step.
 **How to spot:** New `pub fn`/`pub struct`/`pub enum` with no doc comment; doc strings without `<...>` around URLs; missing `#![deny(missing_docs)]` on a new crate.
-**Examples:** [vm-virtio#1 missing-docs request](https://github.com/rust-vmm/vm-virtio/pull/1#discussion_r285575631), ["fix hyperlink in documentation"](https://github.com/rust-vmm/vm-virtio/commits/main) (stefano-garzarella).
+**Examples:** [vm-virtio#1 missing-docs request](https://github.com/rust-vmm/vm-virtio/pull/1#discussion_r285575631), ["fix hyperlink in documentation"](https://github.com/rust-vmm/vm-virtio/commits/main) (stefano-garzarella), [vm-virtio#392 rustdoc nits — intra-doc links, missing backticks, drop redundant URL paths](https://github.com/rust-vmm/vm-virtio/pull/392#discussion_r3274394784).
 
 ### R20. Don't reinvent `vm-memory` primitives — Memory safety / API
 **Severity:** major

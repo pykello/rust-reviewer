@@ -1,6 +1,6 @@
 # rust-vmm/linux-loader Reviewer Playbook
 
-_Generated from 1,275 entries (499 inline / 256 conversation / 63 summary / 108 description / 227 commit / 43 issue_body / 79 issue_comment) by 69 contributors. Last updated: 2026-05-15._
+_Generated from 1,300 entries (501 inline / 266 conversation / 64 summary / 113 description / 230 commit / 44 issue_body / 82 issue_comment) by 69 contributors. Last updated: 2026-07-09._
 
 `linux-loader` parses and loads Linux kernel images (ELF/vmlinux, bzImage, ARM64/RISC-V PE/Image) into guest memory and stages boot parameters (Linux boot protocol, PVH `hvm_start_info`, FDT, e820, cmdline) for VMMs. Inputs are **untrusted kernel binaries** and **user-supplied command lines**, so every parse, arithmetic, and copy must be defensive. The recurring maintainer voices are `andreeaflorescu`, `alxiord`, `roypat`, `rbradford`, `sameo`, `bonzini`, `jiangliu`, `lauralt`.
 
@@ -236,6 +236,13 @@ Walk every rule against the diff. Cite the rule number (e.g. R7) and link to an 
 **Severity:** minor
 **Rule:** `s/loose/lose`, `s/redundent/redundant`, etc. Commit message subject formatting: adjective before noun, max 60 chars.
 **Examples:** Various `alxiord`/`roypat` review nits.
+
+### R36. Hand-written kernel bindings must use fixed-width Rust types, not C-FFI aliases — Portability / Bindings hygiene
+**Severity:** major
+**Rule:** In `loader_gen/**/bootparam.rs`, `elf.rs`, `start_info.rs` and any struct that mirrors a Linux UAPI layout, prefer `u8`/`u16`/`u32`/`u64`/`i32` over `c_ulong`/`c_int`/`c_ulonglong`. The wire format is fixed by the kernel, but `unsigned long` is 64-bit on Linux and 32-bit on Windows — using the ffi alias silently changes the struct size and breaks cross-platform builds. Keep `#[repr(C)]` and add a comment linking to the source header.
+**Why:** The bindgen-vs-manual-bindings debate on #236/#237 landed on manual translations with unambiguous fixed-width types precisely because bindgen output was not portable across host OSes.
+**How to spot:** New/edited struct fields in `src/loader_gen/**` typed as `c_ulong`, `c_int`, `c_ulonglong`, `libc::c_*`; a `use std::os::raw::*` in a UAPI-mirror file; PRs that regenerate bindings without documenting the target platform.
+**Examples:** [rust-vmm/linux-loader#236](https://github.com/rust-vmm/linux-loader/pull/236), [rust-vmm/linux-loader#237](https://github.com/rust-vmm/linux-loader/pull/237).
 
 ## Non-actionable (excluded)
 

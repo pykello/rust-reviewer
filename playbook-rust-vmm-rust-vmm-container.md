@@ -1,6 +1,6 @@
 # rust-vmm/rust-vmm-container Reviewer Playbook
 
-_Generated from 825 entries (235 inline / 216 conversation / 39 summary / 106 description / 147 commit / 34 issue_body / 48 issue_comment) by 47 contributors. Last updated: 2026-05-15._
+_Generated from 829 entries (235 inline / 220 conversation / 39 summary / 106 description / 147 commit / 34 issue_body / 48 issue_comment) by 47 contributors. Last updated: 2026-07-09._
 
 ## How to use this playbook
 This repo is the shared CI base image used by every `rust-vmm` crate.

@@ -1,6 +1,6 @@
 # rust-vmm/event-manager Reviewer Playbook
 
-_Generated from 629 entries (261 inline / 101 conversation / 19 summary / 60 description / 108 commit / 29 issue_body / 51 issue_comment) by ~20 contributors. Top voices: andreeaflorescu (231), alexandruag (106), jiangliu (79), alxiord (36), roypat (21), JonathanWoollett-Light (19), acatangiu (19). Last updated: 2026-05-15._
+_Generated from 629 entries (261 inline / 101 conversation / 19 summary / 60 description / 108 commit / 29 issue_body / 51 issue_comment) by ~20 contributors. Top voices: andreeaflorescu (231), alexandruag (106), jiangliu (79), alxiord (36), roypat (21), JonathanWoollett-Light (19), acatangiu (19). Last updated: 2026-07-09._
 
 ## How to use this playbook
 Walk every rule against the diff. Cite the rule number (e.g. R7) and link

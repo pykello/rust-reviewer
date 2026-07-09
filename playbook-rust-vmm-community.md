@@ -1,6 +1,6 @@
 # rust-vmm/community Reviewer Playbook
 
-_Generated from 1,298 entries (311 inline / 68 conversation / 21 summary / 47 description / 82 commit / 134 issue_body / 635 issue_comment / 0 discussion) by ~60 contributors. Last updated: 2026-05-15._
+_Generated from 1,301 entries (311 inline / 68 conversation / 21 summary / 47 description / 82 commit / 134 issue_body / 638 issue_comment / 0 discussion) by ~60 contributors. Last updated: 2026-07-09._
 
 ## How to use this playbook
 The `rust-vmm/community` repo holds project-wide governance docs (README, MAINTAINERS, CONTRIBUTING, crate-release runbooks, security policy, PR templates, OSPP files). It contains essentially no Rust source code, so the signal here is **cross-crate conventions** that apply when reviewing PRs in *any* rust-vmm crate (`vm-memory`, `kvm-ioctls`, `vhost`, `vm-virtio`, `vhost-device`, `seccompiler`, `vmm-sys-util`, `vfio`, `linux-loader`, etc.). Walk every rule against the diff. Cite the rule number (e.g. R7) and link to an example from this repo when flagging an issue.

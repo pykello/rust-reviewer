@@ -1,6 +1,6 @@
 # rust-vmm/vm-memory Reviewer Playbook
 
-_Generated from 3107 entries (1288 inline / 746 conversation / 159 summary / 215 description / 399 commit / 79 issue_body / 221 issue_comment) by 107 contributors. Last updated: 2026-05-15._
+_Generated from 3114 entries (1288 inline / 746 conversation / 159 summary / 217 description / 400 commit / 81 issue_body / 223 issue_comment) by 107 contributors. Last updated: 2026-07-09._
 
 vm-memory is a Rust library providing guest memory abstractions (GuestMemory, GuestRegion, VolatileSlice, ByteValued, Bitmap) for VMMs. The dominant review concerns are soundness of `unsafe` code, volatile/atomic access discipline, alignment, address-arithmetic overflow, dirty-page bitmap tracking, API/semver hygiene for a downstream-heavy library, and consistent CI/clippy/Miri practice. Recurring maintainer voices (recurrence drives severity): bonzini, roypat, jiangliu, alexandruag, andreeaflorescu, XanClic, Ablu, lauralt, vireshk.
 
@@ -91,7 +91,7 @@ Walk every rule against the diff. Cite the rule number (e.g. R7) and link to an 
 **Rule:** `unwrap`/`expect`/`unreachable!`/array indexing/`x / 0`/arithmetic overflow on user-derived inputs in library code is forbidden unless paired with a `// SAFETY:`/`// PRECONDITION:` comment explaining why it cannot fail. Replace with `?`, `ok_or(Error::…)`, `checked_*`, `try_into`. Tests and benches are exempted (panic on bad usage is desirable there).
 **Why:** roypat, Ablu, andreeaflorescu have pushed back on panics-in-library-code throughout `bitmap`, `guest_memory.rs`, `address.rs`. Even page-size-of-zero division was elevated to a type-state design.
 **How to spot:** `.unwrap()`/`.expect()` in `src/**/*.rs` (not tests/benches), bare `/`/`%` on user input, `arr[i]` where `i` is not bounded by a prior check, `panic!("…")`.
-**Examples:** [vm-memory#258](https://github.com/rust-vmm/vm-memory/pull/258#discussion_r1380043732), [vm-memory#258](https://github.com/rust-vmm/vm-memory/pull/258#discussion_r1383293792), [vm-memory#150](https://github.com/rust-vmm/vm-memory/pull/150#discussion_r648041227).
+**Examples:** [vm-memory#258](https://github.com/rust-vmm/vm-memory/pull/258#discussion_r1380043732), [vm-memory#380](https://github.com/rust-vmm/vm-memory/issues/380), [vm-memory#382](https://github.com/rust-vmm/vm-memory/pull/382).
 
 ### R13. Don't widen a non-`unsafe` trait's contract such that implementing it can cause UB — Memory safety / unsafe code
 **Severity:** blocker

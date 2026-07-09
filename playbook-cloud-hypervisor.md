@@ -1,6 +1,6 @@
 # cloud-hypervisor/cloud-hypervisor Reviewer Playbook
 
-_Generated from 35,718 entries (12,440 inline / 7,426 conversation / 942 summary / 752 description / 7,790 commit / 1,338 issue_body / 5,030 issue_comment) by ~496 contributors. Last updated: 2026-05-15._
+_Generated from 39,366 entries (13,981 inline / 8,075 conversation / 1,280 summary / 1,003 description / 8,368 commit / 1,397 issue_body / 5,262 issue_comment) by ~528 contributors. Last updated: 2026-07-09._
 
 ## How to use this playbook
 Walk every rule against the diff. Cite the rule number (e.g. R7) and link
@@ -81,11 +81,11 @@ so review patterns blend Rust idioms with VMM-specific safety/spec concerns.
 **How to spot:** Repeated `.lock().unwrap()` on the same `Arc<Mutex<_>>` within a function; nested lock acquisitions that could deadlock; a lock guard captured into a long-running closure.
 **Examples:** [cloud-hypervisor#1126](https://github.com/cloud-hypervisor/cloud-hypervisor/pull/1126) and related device_manager refactors.
 
-### R11. Treat `cargo clippy --all-targets --all-features -- -D warnings` as gating — Style/CI
+### R11. Treat `cargo clippy --all-targets --all-features -- -D warnings` as gating; prefer `#[expect(...)]` over `#[allow(...)]` — Style/CI
 **Severity:** major
-**Rule:** A PR that doesn't pass the project clippy gate fails CI. Don't suppress lints with `#[allow(...)]` to avoid fixing the underlying issue, and don't bundle unrelated clippy fixes into a feature PR — submit those separately.
-**Why:** CI runs `cargo clippy --all-targets --all-features -- -D warnings`. Recurring lints flagged: `inefficient_to_string`, `trivially_copy_pass_by_ref`, `identity_op`, `undocumented_unsafe_blocks`, packed-borrow. Maintainers ask for clippy fixes to land as their own commits.
-**How to spot:** New `#[allow(clippy::...)]`; a single PR mixing a feature with multiple unrelated clippy fixes; failing clippy CI.
+**Rule:** A PR that doesn't pass the project clippy gate fails CI. Don't suppress lints with `#[allow(...)]` to avoid fixing the underlying issue, and don't bundle unrelated clippy fixes into a feature PR — submit those separately. When a suppression is genuinely necessary, use `#[expect(clippy::...)]` (edited: the project is systematically migrating `allow` → `expect` so that if a later change silences the lint, `expect` warns and the attribute is removed).
+**Why:** CI runs `cargo clippy --all-targets --all-features -- -D warnings`. Recurring lints flagged: `inefficient_to_string`, `trivially_copy_pass_by_ref`, `identity_op`, `undocumented_unsafe_blocks`, packed-borrow. Maintainers explicitly note "Upstream recently removed almost all `allow()` in favor of `expect()` — this is a good improvement to code quality", and multiple `crate: replace #[allow(dead_code)] with expect()` commits landed across `pci`, `rate_limiter`, `virtio-devices`, `ch-remote`, etc.
+**How to spot:** New `#[allow(clippy::...)]`/`#[allow(dead_code)]`/`#[allow(unused)]` when `#[expect(...)]` would work; a single PR mixing a feature with multiple unrelated clippy fixes; failing clippy CI; leftover `#[allow]` for lints that no longer fire.
 
 ### R12. Use the right log macro at the right level — Logging
 **Severity:** major
@@ -173,13 +173,34 @@ so review patterns blend Rust idioms with VMM-specific safety/spec concerns.
 **Rule:** Defer larger refactors and "while we're here" cleanups into a follow-up PR with a tracking issue. Note the deferred work in the original PR description.
 **Why:** Many reviews explicitly say "this should be a follow-up PR" / "open a separate issue for this" — the maintainers prefer narrow, mergeable PRs.
 
+### R27. Trim LLM/AI-generated waffle before submitting; declare AI assistance in the commit trailer — PR hygiene / Style
+**Severity:** major
+**Rule:** If AI tooling (Claude, Codex, Copilot, GLM) contributed materially to a commit, add an `Assisted-by: <Tool>:<model>` trailer (one line per tool, matching the existing `Signed-off-by:` shape) so reviewers can weight scrutiny appropriately. Before submitting, strip AI tells: verbose "this function does X, then Y, then Z" doc-blobs that only restate the code, decorative separator comments (`// ─── SECTION ─────`), duplicated safety/rationale text pasted across similar sites, and one-line comments on obvious methods. The comment budget is *why*, not *what* (see R24).
+**Why:** Reviewers now routinely bounce PRs with tags like "Claude slop!", "I don't think we need the waffley AI added comment", "This rather excessive comment is probably an LLM artifact", and "I'm going to stop the review here — please go through and trim the excessive comments whether they be AI generated or not." Maintainers also ask for consistent Assisted-by lines ("in this commit message you have your Assisted-by lines merged but in other commits each tool got its own line"). Undeclared AI content erodes trust; overly-verbose AI comments create maintenance debt and hide real design intent.
+**How to spot:** Doc/comment prose that reads like a paragraph explaining the neighboring 5 lines of code; decorative Unicode/box-drawing separator comments; identical multi-line rationale duplicated across similar callers (see R24); commits touching non-trivial logic with no `Assisted-by:` trailer despite AI-shaped output; PR descriptions with checklist / marketing-style structure that doesn't match the project's PR template.
+**Examples:** cloud-hypervisor "Claude slop! There is an `AtomicBitmap` you can reuse in vm-memory" thread, `Assisted-by: Claude:Opus-4.8` commit trailers now dominant in the log.
+
+### R28. Trim fully-qualified `std::`/`core::` paths — Style
+**Severity:** minor
+**Rule:** Don't spell out `std::mem::size_of`/`std::result::Result`/`std::io::Error` at the use site when a top-of-file `use` would work. The crate-wide `#![expect(clippy::absolute_paths)]` bypasses that were added years ago are being systematically removed (`crate: trim qualified paths` commits across `hypervisor`, `vmm`, `arch`, `net_util`, `vhost_user_block`, `vhost_user_net`, `vm-virtio`, `pci`, `virtio-devices`). New code should not add more absolute paths.
+**Why:** Recurring reviewer feedback: "Trying to avoid absolute paths (I will just flag this once and let you find and fix the others)", "All these PRs are trying to remove them so we should avoid adding more!", "nit: We're trying to get rid of absolute `std::` prefix calls". Absolute paths also visually clutter dense VMM code.
+**How to spot:** Bare `std::...`/`core::...`/`std::result::Result` at a use site when a matching `use` already exists in the file; mixing `use std::mem::size_of;` with a later `std::mem::size_of::<T>()` call.
+**Examples:** cloud-hypervisor `crate: trim qualified paths` series (hypervisor, vmm, arch, vm-virtio, net_util, virtio-devices, vhost_user_*).
+
+### R29. Choose `std` over `core`; keep terminology and naming consistent within a change — Style
+**Severity:** minor
+**Rule:** Use `std::...` rather than `core::...` in this codebase (it is not `no_std`). Within one PR / one subsystem, pick one term (`worker` vs `thread`, `on-demand` vs `lazy` vs `fast`, `Owned` vs `Vmm` for an enum variant) and use it everywhere — including CLI parameters, log messages, doc comments, and event names.
+**Why:** "this codebase just uses std over core (if we have code that might ever be no_std I can understand that but I would prefer std everywhere)", "Mix terminology here 'Migration worker' vs 'Migration thread' — in the codebase do we use worker or thread? Let's try and be consistent", "Mixing fast, lazy and on-demand all for the same thing. Pick one and use it consistently — we use `ondemand` in the code base right now."
+**How to spot:** New `use core::...` or `core::mem::...` where `std::...` is available; the same concept referred to by different names in the same PR (parameter vs event vs comment); enum variants named after the holder in some places and the state in others.
+**Examples:** cloud-hypervisor migration-worker/thread and `postcopy` mode-naming threads (PR #8021 / #8259), "Yuck! More core and explicit drop." recurring across the CPU-profile PR series.
+
 ## Non-actionable (excluded)
 
-_Roughly 7,000–8,000 of the 35,718 entries are not actionable rules for a reviewer evaluating a Rust diff. They include:_
+_Roughly 8,000–9,000 of the 39,366 entries are not actionable rules for a reviewer evaluating a Rust diff. They include:_
 
-- ~5,000 `issue_comment` and most `conversation` entries that are user-support Q&A (Ubuntu version mismatches, `lsblk` dumps, networking setup help, "thanks, will fix").
-- ~7,800 `commit` entries whose body is just `crate: One-line summary\n\nSigned-off-by:` with no review-applicable content (already digested into R7/R20).
-- Most `description` entries (752) are simply PR descriptions that restate the diff.
+- ~5,200 `issue_comment` and most `conversation` entries that are user-support Q&A (Ubuntu version mismatches, `lsblk` dumps, networking setup help, "thanks, will fix").
+- ~8,300 `commit` entries whose body is just `crate: One-line summary\n\nSigned-off-by:` with no review-applicable content (already digested into R7/R20).
+- Most `description` entries (1,003) are simply PR descriptions that restate the diff.
 - "Approved" / "LGTM" / emoji `summary` entries.
 - Documentation-only PR threads (network config, hugepage setup) that produce no reviewer rule beyond R20/R24.
 - `discussion_body` / `discussion_comment`: this repo has no GitHub Discussions enabled (0 entries of either kind), so RFC-style design rationale was harvested from long conversation threads instead.

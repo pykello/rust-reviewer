@@ -1,6 +1,6 @@
 # rust-vmm/vmm-sys-util Reviewer Playbook
 
-_Generated from 1,733 entries (865 inline / 289 conversation / 60 summary / 136 description / 232 commit / 63 issue_body / 88 issue_comment / 0 discussion_body / 0 discussion_comment) by ~30 distinct contributors (top: andreeaflorescu, stefano-garzarella, roypat, liujing2, jiangliu, alxiord, lauralt, uran0sH, serban300). Last updated: 2026-05-15._
+_Generated from 1,758 entries (865 inline / 305 conversation / 60 summary / 137 description / 232 commit / 63 issue_body / 96 issue_comment / 0 discussion_body / 0 discussion_comment) by ~30 distinct contributors (top: andreeaflorescu, stefano-garzarella, roypat, liujing2, jiangliu, alxiord, lauralt, uran0sH, serban300). Last updated: 2026-07-09._
 
 ## How to use this playbook
 

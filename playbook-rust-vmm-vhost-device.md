@@ -1,6 +1,6 @@
 # rust-vmm/vhost-device Reviewer Playbook
 
-_Generated from 6,829 entries (3,292 inline / 1,634 conversation / 326 description / 969 commit / 92 issue_body / 280 issue_comment / 236 summary; 0 discussion) by 82 contributors. Top voices: stefano-garzarella, epilys, vireshk, Ablu, dorindabassey, MatiasVara, mz-pdm, stsquad, bilelmoussaoui, andreeaflorescu. Last updated: 2026-05-15._
+_Generated from 6,924 entries (3,320 inline / 1,662 conversation / 333 description / 985 commit / 96 issue_body / 287 issue_comment / 241 summary; 0 discussion) by 82 contributors. Top voices: stefano-garzarella, epilys, vireshk, Ablu, dorindabassey, MatiasVara, mz-pdm, stsquad, bilelmoussaoui, andreeaflorescu. Last updated: 2026-07-09._
 
 ## How to use this playbook
 Walk every rule against the diff. Cite the rule number (e.g. R7) and link
@@ -44,7 +44,7 @@ same patterns across crates, so rules apply tree-wide unless noted.
 **Rule:** Split work into self-contained commits that each compile and pass `cargo test` (and `cargo clippy`). Refactoring and behaviour change go in separate commits. The commit body must explain *why*, not *what*, ideally including reproducer / spec link / `Fixes:` trailer where applicable, and end with `Signed-off-by:`.
 **Why:** Stefano: "IMO we should keep tests running to avoid breaking the bisectability, so better to move this commit or squash"; "each commit should build and pass tests". Maintainers routinely ask to squash temporary or revert-style commits before merge. The DCO sign-off is enforced.
 **How to spot:** Commit titled "fixup", "address review", "wip", commits that revert/re-add within the same PR, commits whose body is empty or just a re-statement of the diff, missing `Signed-off-by:`, missing prefix tag (e.g. `vsock: `, `gpio: `, `tree-wide: `).
-**Examples:** [vhost-device#937](https://github.com/rust-vmm/vhost-device/pull/937#discussion_r3116423475) · [vhost-device#798](https://github.com/rust-vmm/vhost-device/pull/798#discussion_r1919787799) · `tree-wide: continue unwinds on join failures` (commit message style).
+**Examples:** [vhost-device#937](https://github.com/rust-vmm/vhost-device/pull/937#discussion_r3116423475) · [vhost-device#798](https://github.com/rust-vmm/vhost-device/pull/798#discussion_r1919787799) · [vhost-device#943 (patch 2 mixes refactor + feature)](https://github.com/rust-vmm/vhost-device/pull/943#issuecomment-4460804560) · [vhost-device#965 (unrelated changes / leftover files)](https://github.com/rust-vmm/vhost-device/pull/965#discussion_r3324227237).
 
 ### R6. Avoid panicking joins, blocking locks held across long calls, and circular `Arc` references in thread plumbing — Concurrency
 **Severity:** blocker
@@ -158,7 +158,7 @@ same patterns across crates, so rules apply tree-wide unless noted.
 **Rule:** Remove commented-out code blocks, `println!` debug prints, and unused fields before submitting. TODOs are acceptable only when they reference an issue (`// TODO(#NNN): ...`).
 **Why:** "superfluous commented out code?"; "please remove commented out code"; "These are defined, but then not really later used anywhere apart from the enum definition. I would just drop them".
 **How to spot:** Hunks consisting of `//` lines that look like real code, `_unused`-prefixed fields newly introduced, `dbg!` macros, leftover `Option<T>` fields that always end up `None`.
-**Examples:** [vhost-device#216 dead code threads] · [vhost-device#668](https://github.com/rust-vmm/vhost-device/pull/668#discussion_r1802701711).
+**Examples:** [vhost-device#216 dead code threads] · [vhost-device#668](https://github.com/rust-vmm/vhost-device/pull/668#discussion_r1802701711) · [vhost-device#965 (accidental `.codex` file from cargo nightly)](https://github.com/rust-vmm/vhost-device/pull/965#discussion_r3324232530).
 
 ### R22. Each crate has its own SPDX-licensed source files (Apache-2.0 OR BSD-3-Clause) and symlinked LICENSE files — Licensing
 **Severity:** major
@@ -231,6 +231,13 @@ same patterns across crates, so rules apply tree-wide unless noted.
 **Why:** "We don't need to define variables at the beginning of the function. They can be initialized later on"; "using return here instead cargo clippy says is an unneeded statement"; "Just chaining the iterators and collecting them into the vector would probably be faster since the correctly sized allocation could be done from the start".
 **How to spot:** A C-style function with all `let mut` at the top; explicit `return expr;` as the last statement; loops that push into a pre-allocated vector when `collect` would do.
 **Examples:** [vhost-device#1 C-like function thread] · [nit comments scattered across PRs].
+
+### R32. New device CLIs must accept a pre-opened socket FD alongside `--socket-path` — API design / CLI convention
+**Severity:** major
+**Rule:** New backend CLIs should accept an already-open Unix socket file descriptor via `--fd <N>` (or the crate-local equivalent, matching sibling crates) as an alternative to `--socket-path`. The management layer that spawns the daemon often creates the socket itself and does not want to race daemon-side socket creation.
+**Why:** epilys: "We are starting to add the ability to pass an already opened file descriptor for the socket via CLI in other crates (not all yet). We should also do this here." — a tree-wide convention being rolled out; useful for management layers that don't want to wait for socket creation.
+**How to spot:** A new `vhost-device-*` daemon whose `Args` accepts only `--socket-path`; a CLI that unconditionally calls `UnixListener::bind` on startup without a `--fd` short-circuit.
+**Examples:** [vhost-device#944](https://github.com/rust-vmm/vhost-device/pull/944#discussion_r3504207885).
 
 ## Non-actionable (excluded)
 

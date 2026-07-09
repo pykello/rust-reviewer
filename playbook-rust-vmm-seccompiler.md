@@ -1,6 +1,6 @@
 # rust-vmm/seccompiler Reviewer Playbook
 
-_Generated from 496 entries (226 inline / 86 conversation / 20 summary / 33 description / 84 commit / 18 issue_body / 29 issue_comment) by ~39 contributors. Last updated: 2026-05-15._
+_Generated from 497 entries (226 inline / 86 conversation / 20 summary / 34 description / 84 commit / 18 issue_body / 29 issue_comment) by ~39 contributors. Last updated: 2026-07-09._
 
 seccompiler is a small library that compiles seccomp-bpf programs from either an in-Rust IR (`SeccompFilter`, `SeccompRule`, `SeccompCondition`, `SeccompAction`) or a JSON frontend, then installs them via the `seccomp(2)` / `prctl(2)` syscalls. The reviewer base is small and dominated by `@alindima` (216 comments) and `@andreeaflorescu` (93). Recurrence is therefore a strong-but-narrow signal: a critique that appears more than once almost always reflects an explicit project standard.
 

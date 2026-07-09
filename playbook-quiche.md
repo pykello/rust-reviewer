@@ -1,10 +1,10 @@
 # quiche Reviewer Playbook
 
-_Generated from 12,420 entries (4,521 inline / 1,818 conversation / 172 summary / 736 description / 2,442 commit / 665 issue_body / 2,066 issue_comment) by 641 contributors. Last updated: 2026-05-15._
+_Generated from 12,695 entries (4,696 inline / 1,830 conversation / 183 summary / 773 description / 2,464 commit / 676 issue_body / 2,073 issue_comment) by 663 contributors. Last updated: 2026-07-09._
 
 Source: [cloudflare/quiche](https://github.com/cloudflare/quiche).
 
-Dominant maintainers visible by recurrence: `ghedo` (~3.9k entries), `LPardue` (~2.5k), `junhochoi`, `antoniovicente`, `evanrittenhouse`, `toidiu`, `normanmaurer`. Their patterns drove the rules below.
+Dominant maintainers visible by recurrence: `ghedo` (~4.0k entries), `LPardue` (~2.5k), `junhochoi` (~880), `antoniovicente` (~840), `toidiu`, `normanmaurer`, `evanrittenhouse`, plus `gregor-cf` who now leads congestion-control / send-path reviews in the 2026-05 → 2026-07 window. Their patterns drove the rules below.
 
 ## How to use this playbook
 Walk every rule against the diff. Cite the rule number (e.g. R7) and link to an example from this repo when flagging an issue. quiche is a QUIC + HTTP/3 library, exposed both as a Rust API and via a C FFI (`quiche.h`), with optional features (`qlog`, `ffi`, `sfv`, `boringssl-vendored`, `openssl`, ...). Reviewer focus is split between protocol correctness (RFC 9000 / 9114 / DPLPMTUD / congestion-control drafts) and API/FFI hygiene.
@@ -53,7 +53,7 @@ Walk every rule against the diff. Cite the rule number (e.g. R7) and link to an 
 **Rule:** Loss-detection / PTO / pacing timers and counters (`pto_count`, `bytes_in_flight`, `lost_bytes`, `cwnd`) must (a) be cleared/reset whenever the producing function returns `None`, (b) not be double-counted across `congestion_event` and `on_packets_acked`, and (c) use `saturating_*` math on any subtraction that can underflow. Use `now` (not a stored "next release time") for the BBR `time_sent` reference.
 **Why:** Several long-form commit messages document real bugs: tight infinite loops on `pto_count` overflow when the PTO timer wasn't cleared (commit [10b4fd0](https://github.com/cloudflare/quiche/commit/10b4fd0e8096837178dc2bd72ec62989e9dd50f5)), BBR latching an artificially small minRTT because `time_sent` came from `get_next_release_time` (commit [0d2faa0](https://github.com/cloudflare/quiche/commit/0d2faa0a39ba8ddb8efa63da589b81b6e3f7c39f)), `lost_bytes` accounted twice in BBR recovery (#1473 thread). Underflow panics in "exotic environments" are a recurring concern.
 **How to spot:** Edits to `quiche/src/recovery/**`, especially BBR/Cubic/HyStart/PMTUD; loss-timer assignments that branch on `Option<Instant>` without an `else` that clears; `cwnd`/`bytes_in_flight` arithmetic without `saturating_sub`; calls to `get_next_release_time()` mixed with `on_packet_sent` timing.
-**Examples:** commit [10b4fd0](https://github.com/cloudflare/quiche/commit/10b4fd0e8096837178dc2bd72ec62989e9dd50f5), commit [0d2faa0](https://github.com/cloudflare/quiche/commit/0d2faa0a39ba8ddb8efa63da589b81b6e3f7c39f), [#1473](https://github.com/cloudflare/quiche/pull/1473#discussion_r1156998710), [#1478](https://github.com/cloudflare/quiche/pull/1478#discussion_r1160279525), [#2149](https://github.com/cloudflare/quiche/pull/2149#discussion_r2317153790).
+**Examples:** commit [10b4fd0](https://github.com/cloudflare/quiche/commit/10b4fd0e8096837178dc2bd72ec62989e9dd50f5), commit [0d2faa0](https://github.com/cloudflare/quiche/commit/0d2faa0a39ba8ddb8efa63da589b81b6e3f7c39f), [#2149](https://github.com/cloudflare/quiche/pull/2149#discussion_r2317153790), [#2536](https://github.com/cloudflare/quiche/pull/2536#discussion_r3551690684) (incomplete fix flagged: `saturating_pow` alone is not enough — need `saturating_mul` between `pto` and the pow result to fully close a PTO-exponent overflow window).
 
 ### R7. Reject unexpected frames per QUIC/H3 stream-type rules — Protocol correctness
 **Severity:** blocker
@@ -133,8 +133,8 @@ Walk every rule against the diff. Cite the rule number (e.g. R7) and link to an 
 **Severity:** major
 **Rule:** Stateful structs (recovery, PMTUD, scheduler, send buffers) should encode their invariants as `debug_assert!` in test/dev builds and `assert!` only when the invariant is cheap and definitely true. Don't use `assert!` in hot prod paths; do use it when the alternative is silent corruption. Cite the invariant in a comment ("if `!enabled`, then `!should_probe`").
 **Why:** `antoniovicente` #2083 lists out exact PMTUD invariants. `toidiu` #2110: "Can you add a `debug_assert!(self.write_state.selected_path.is_none())` to catch future mistakes." `ehaydenr` #1414 / `antoniovicente` #1983 push for asserts to document ordering requirements. Pushback from `ghedo` #2110 reminds reviewers that `debug_assert` shouldn't be sprinkled — only on real invariants.
-**How to spot:** New stateful struct with method preconditions not expressed in code; comments like "must be called after X" without an assert; mixed `assert!`/`debug_assert!` choice in the same module without rationale.
-**Examples:** [#1414](https://github.com/cloudflare/quiche/pull/1414#discussion_r1110019452), [#1983](https://github.com/cloudflare/quiche/pull/1983#discussion_r2023663814), [#2000](https://github.com/cloudflare/quiche/pull/2000#discussion_r2029526154), [#2083](https://github.com/cloudflare/quiche/pull/2083#discussion_r2148789298), [#2110](https://github.com/cloudflare/quiche/pull/2110#discussion_r2285821179).
+**How to spot:** New stateful struct with method preconditions not expressed in code; comments like "must be called after X" without an assert; mixed `assert!`/`debug_assert!` choice in the same module without rationale; a cached counter that mirrors an expensive-to-recompute quantity (e.g. `tx_buffered` mirroring `sum(stream.send.len)`) without a `debug_assert!` at every mutation point tying the cache to the recomputation.
+**Examples:** [#2083](https://github.com/cloudflare/quiche/pull/2083#discussion_r2148789298), [#2110](https://github.com/cloudflare/quiche/pull/2110#discussion_r2285821179), [#2503](https://github.com/cloudflare/quiche/pull/2503#discussion_r3392057108) (debug_assert plus a `(stream_id, bytes_buffered)` panic message caught a missed `send.ack_and_drop` case in download integration tests).
 
 ### R18. Use `StreamIdHashMap` / typed stream-id keys — Type discipline
 **Severity:** major
@@ -178,9 +178,9 @@ Walk every rule against the diff. Cite the rule number (e.g. R7) and link to an 
 ### R23. Naming: short, precise, and consistent with existing siblings — Style
 **Severity:** minor
 **Rule:** Drop redundant verb prefixes (`pop_len` → `len`, `out_len` → `cap`), prefer `is_*` for booleans, prefer `_count` / `_bytes` units on numeric fields, and avoid abbreviations that don't appear elsewhere in the module (`rs_` → `sample_`). CLI flag names should describe intent (`--enable-active-migration` rather than `--migration`).
-**Why:** `ghedo` repeatedly suggests rename pairs in early PRs (#12) and on FFI accessors (#1327, #1480). `LPardue` #1223 / `qdeconinck`: "`--enable-active-migration` actually better describes what this option does."
-**How to spot:** Variable names that duplicate the function name; CLI flags that overload existing semantics; new field with a non-standard unit suffix.
-**Examples:** [#12](https://github.com/cloudflare/quiche/pull/12#discussion_r250561970), [#1158](https://github.com/cloudflare/quiche/pull/1158#discussion_r819109519), [#1223](https://github.com/cloudflare/quiche/pull/1223#discussion_r875102669).
+**Why:** `ghedo` repeatedly suggests rename pairs in early PRs (#12) and on FFI accessors (#1327, #1480). `LPardue` #1223 / `qdeconinck`: "`--enable-active-migration` actually better describes what this option does." `LPardue` #2503: `cache` is a mislabel when the field holds a *size* rather than a cached object — renamed to `tx_buffered` (see also #2503's rename of `self.len` → `buffered_len` on send buffers).
+**How to spot:** Variable names that duplicate the function name; CLI flags that overload existing semantics; new field with a non-standard unit suffix; a field named `foo_cache` that stores a scalar rather than a lookup structure.
+**Examples:** [#12](https://github.com/cloudflare/quiche/pull/12#discussion_r250561970), [#1158](https://github.com/cloudflare/quiche/pull/1158#discussion_r819109519), [#2503](https://github.com/cloudflare/quiche/pull/2503#discussion_r3377255039).
 
 ### R24. Doc comments: typo-free, link to RFC, no redundant prose — Documentation
 **Severity:** minor
@@ -198,6 +198,20 @@ Walk every rule against the diff. Cite the rule number (e.g. R7) and link to an 
 
 ---
 
+### R26. New tunables default to preserve-existing behavior, and defaults require an explicit rationale — API design
+**Severity:** minor
+**Rule:** When adding a new `Config` field (probing cadence, PMTUD cap, congestion tunable), the default value must reproduce the library's prior behavior — never silently opt users into a new algorithm. Call the choice out in the PR body / commit message. `0` / `usize::MAX` / `None` are only acceptable defaults when they document "off" or "unbounded" and the doc comment says so.
+**Why:** `cf-rhett` #2514 explicitly pushed on a `packets_between_probes` field defaulting to `0`: "opt-in-off means nobody's protected unless they know to flip it." `jeniksv` clarified the default was chosen to preserve existing library behavior — that rationale needs to live in the doc comment and PR body, not just in the reviewer thread. Similar pattern showed up in #2500 (`unset_qlog_sink` added to let callers back out of a mode they had opted into).
+**How to spot:** New `pub` field on `Config` with a magic-number default (`0`, `u32::MAX`) and no doc comment stating the equivalence to prior behavior; a change of `Default::default()` for an existing tunable; a new opt-in feature whose "off" state doesn't map to what the library did before.
+**Examples:** [#2514](https://github.com/cloudflare/quiche/pull/2514#discussion_r3550837035), [#2500](https://github.com/cloudflare/quiche/pull/2500#discussion_r3337743316).
+
+### R27. Detect BoringSSL / crypto-backend versions at build time, not via runtime feature toggles — Build / cross-version
+**Severity:** minor
+**Rule:** When quiche must fork behavior between BoringSSL major versions (RPK API, PQ hybrid group flags, `BORINGSSL_API_VERSION` gaps), do the detection in `quiche/src/build.rs` (via a build-time env var exported by the boring/boring-sys crate, or crate-version parsing) and emit `cargo:rustc-cfg=...` — do not add runtime feature flags that split the public API. Assume the previous major by default and detect newer; never make the newer default a breaking change for the C library.
+**Why:** #2446 is a long thread walking through every option: `build-info-build` (rejected — only reads cargo metadata), `BORINGSSL_API_VERSION` from `boring-sys` as build dep (partial — doesn't cover intra-major API drift), and finally a new env var proposal to `cloudflare/boring` (kornelski's PR 506) as the right long-term fix. `ghedo` #2446: "To avoid this being a breaking change, I think it'd be better to assume v4 by default, and check for v5."
+**How to spot:** New Cargo feature named after a boring version (`boringssl-v5`); runtime `cfg!()` fork on a crypto-API version; hard-coded assumption of a single BoringSSL major in `build.rs` without a corresponding `println!("cargo:rustc-cfg=…")`; adding `boring-sys` as a non-optional build dep just to inspect one constant.
+**Examples:** [#2446](https://github.com/cloudflare/quiche/pull/2446#discussion_r3286684799), [#2446](https://github.com/cloudflare/quiche/pull/2446#discussion_r3312305841).
+
 ## Non-actionable (excluded)
 
 Roughly **5,650** entries were classified as non-actionable for review purposes and did not generate rules:
@@ -212,3 +226,4 @@ Caveats:
 - Recurrence is strongly biased toward two maintainers (`ghedo` ~32%, `LPardue` ~20%); rules reflect their preferences, validated where possible by independent recurrence from `junhochoi`, `antoniovicente`, `evanrittenhouse`, and `toidiu`.
 - quiche has a sister sub-crate `tokio-quiche` and a debug tool `h3i`; some rules (especially R12, R14, R15) apply across all three but examples mostly come from the main `quiche` crate.
 - `unsafe`/FFI traffic is concentrated in a handful of PRs (#1227, #1544, #1662, #1726, #2196); R3/R4 derive much of their weight from those threads.
+- The 2026-05 → 2026-07 refresh added ~275 entries dominated by send-path / congestion-control review threads (#2453, #2492, #2493, #2503, #2536) and the multi-round boring 4→5 migration (#2446). One PR (#2507) had a run of clearly off-topic comments from an outside user that were ignored for signal.

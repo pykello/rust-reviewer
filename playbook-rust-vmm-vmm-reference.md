@@ -1,6 +1,6 @@
 # rust-vmm/vmm-reference Reviewer Playbook
 
-_Generated from 1,759 entries (1,029 inline / 123 conversation / 61 summary / 91 description / 235 commit / 82 issue_body / 138 issue_comment / 0 discussion_body / 0 discussion_comment) by ~30 contributors. Top voices: andreeaflorescu, lauralt, alxiord, alexandruag, gabhijit. Last updated: 2026-05-15._
+_Generated from 1,759 entries (1,029 inline / 123 conversation / 61 summary / 91 description / 235 commit / 82 issue_body / 138 issue_comment / 0 discussion_body / 0 discussion_comment) by ~30 contributors. Top voices: andreeaflorescu, lauralt, alxiord, alexandruag, gabhijit. Last updated: 2026-07-09._
 
 ## How to use this playbook
 Walk every rule against the diff. Cite the rule number (e.g. R7) and link

@@ -1,6 +1,6 @@
 # rust-vmm/kvm-bindings Reviewer Playbook
 
-_Generated from 552 entries (150 inline / 172 conversation / 27 summary / 58 description / 86 commit / 16 issue_body / 43 issue_comment) by ~44 contributors. Last updated: 2026-05-15._
+_Generated from 552 entries (150 inline / 172 conversation / 27 summary / 58 description / 86 commit / 16 issue_body / 43 issue_comment) by ~44 contributors. Last updated: 2026-07-09._
 
 ## How to use this playbook
 

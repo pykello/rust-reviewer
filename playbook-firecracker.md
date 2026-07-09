@@ -1,6 +1,6 @@
 # Firecracker Reviewer Playbook
 
-_Generated from 48,814 entries (29,538 inline / 4,703 conversation / 228 summary / 850 description / 7,701 commit / 1,390 issue_body / 4,404 issue_comment / 0 discussion_body / 0 discussion_comment) by 211 contributors. Last updated: 2026-05-15._
+_Generated from 50,119 entries (30,321 inline / 4,811 conversation / 264 summary / 961 description / 7,909 commit / 1,396 issue_body / 4,457 issue_comment / 0 discussion_body / 0 discussion_comment) by 848 contributors. Last updated: 2026-07-09._
 
 Recurring reviewers whose patterns dominate this playbook: `roypat`, `dianpopa`, `acatangiu`, `ShadowCurse`, `andreeaflorescu`, `pb8o`, `kalyazin`, `bchalios`, `zulinx86`, `alindima`, `alxiord`, `JonathanWoollett-Light`, `serban300`, `alexandruag`, `sandreim`, `dhrgit`, `iulianbarbu`. Firecracker is a security-sensitive Rust VMM that runs untrusted guest workloads; rules below reflect that threat model.
 
@@ -50,8 +50,8 @@ Walk every rule against the diff. Cite the rule number (e.g. R7) and link to an 
 **Severity:** blocker
 **Rule:** In production (non-test) code, `unwrap`, `expect`, `panic!`, `assert!`, `unreachable!`, slice indexing `[i]`, integer division/modulo on guest-supplied values, and arithmetic without `checked_*`/`saturating_*` are forbidden on any path reachable from API input, virtio device emulation, KVM event handling, or signal handlers. Return a proper `Error` variant and let the caller decide.
 **Why:** Recurring across hundreds of comments: "Error here instead of `unwrap` would be nice", "in general, I think it would be best if we don't overuse expect() and unwrap(), and return some errors instead when things can be expected to fail", "We are trying to avoid using unwrap's in our code and when we do we add a comment specifying why it is safe to do so (i.e. will never cause a crash)". A panic in a vCPU thread takes down the whole microVM.
-**How to spot:** New `.unwrap()`, `.expect("…")`, `panic!(…)`, `unreachable!()`, raw slice indexing, or `as` casts that can truncate, in code under `src/vmm/`, `devices/`, `api_server/`, `mmds/`, `seccomp/`, anywhere reachable from a virtio queue handler or HTTP request handler. Tests are exempt, but `unwrap` in a `#[cfg(test)]` block that fakes "guest input" still gets a comment explaining invariants.
-**Examples:** firecracker#603, firecracker#1015, many.
+**How to spot:** New `.unwrap()`, `.expect("…")`, `panic!(…)`, `unreachable!()`, raw slice indexing, or `as` casts that can truncate, in code under `src/vmm/`, `devices/`, `api_server/`, `mmds/`, `seccomp/`, `pci/`, `vfio/`, anywhere reachable from a virtio queue handler, HTTP request handler, or hotplug/attach path (device-reported values like MSI-X geometry and BAR sizes are treated as adversarial too). Tests are exempt, but `unwrap` in a `#[cfg(test)]` block that fakes "guest input" still gets a comment explaining invariants.
+**Examples:** firecracker#603, firecracker#1015, and recent PCI-attach threads flagging `mmio_bus.insert().unwrap()` / `RangeInclusive::new(...).unwrap()` / `set_bar_32` power-of-two asserts as VMM-abort footguns on device-reported inputs.
 
 ### R7. Every kept `unwrap`/`expect` (test or not) needs a justification comment AND a meaningful message — Error handling
 **Severity:** blocker
@@ -333,14 +333,55 @@ Keep all cfg-gated `use`s together; don't sprinkle `#[cfg]` over individual stat
 
 ---
 
+## Blocker (continued)
+
+### R45. Prefer RAII for multi-step resource acquisition; don't hand-roll rollback on every error path — Memory safety / API design
+**Severity:** blocker
+**Rule:** When a setup path acquires several coupled resources (PCI device-ID slot, allocator range, `mmio_bus` hole, KVM memory slot, DMA mapping, `msix_group` GSIs), wrap each acquisition in a type whose `Drop` releases it, and compose them so a `?` mid-sequence unwinds the pieces already built. Don't duplicate the release logic across every error branch, and don't leave the "success" and "failure" cleanup paths asymmetric.
+**Why:** VFIO attach/hotplug threads produced concrete resource-leak findings — `next_device_sbdf()` reserves a PCI slot that no error path returns, `mmio_bus.insert().unwrap()` and `RangeInclusive::new(...).unwrap()` on teardown are lifecycle-fragile aborts, and reviewers explicitly suggested "can we use RAII? We're repeating the same things in so many error paths, when really it should just [be] cleaned up on `Drop` automatically." Manual cleanup also drifts when a new error site is added; there are only `NUM_DEVICE_IDS` (32) PCI slots, so a leaking attach path permanently exhausts the segment.
+**How to spot:** A `pub fn init_*` / `pub fn attach_*` that touches ≥ 2 of {allocator, bus, KVM slot, DMA container, GSI}, has a matching `deinit_*` that mirrors it, and `?`-returns without releasing the pieces already acquired. `unwrap()` on the teardown side that assumes attach-side invariants. Container/DMA resources that "leak until process exit" as implicit cleanup.
+**Examples:** firecracker (VFIO PCI attach thread — `PCI device-slot leak on failed hot-plug`, `mmio_bus.insert().unwrap()` intra-device overlap, non-power-of-two BAR assert; `VfioManager`/`VfioContainer`/`BarMapping` RAII sketch).
+
+## Major (continued)
+
+### R46. Watch temporary-drop timing when calling a `Drop`-based scope guard — Correctness / Idiom
+**Severity:** major
+**Rule:** RAII guards whose `Drop` records elapsed time / logs / releases state must be **bound to a `let`**. `foo.record_latency_metrics();` (statement) drops the returned guard at the semicolon, so `Drop` fires immediately and the elapsed time is ~0. Use `let _guard = foo.record_latency_metrics();` (or better, `let _metric = …` — an underscore-only binding is *also* dropped at the statement end). Mark guard-returning constructors `#[must_use]` so a bare-statement call is a compile-time warning.
+**Why:** Recurring (High) inline finding on the metrics refactor: "Latency metric records ~0 here. The return value of `record_latency_metrics()` is no longer bound, so the `LatencyMetricsRecorder` is dropped at the end of this statement" — reported across `mem`/`net`/`block` handlers with concrete before/after suggestions. Reviewers also proposed `#[must_use]` on the constructor as belt-and-braces.
+**How to spot:** Bare-statement calls (`self.metrics.foo.record_latency_metrics();`) with no `let`; `let _ = guard(...)` (underscore-only, immediately dropped); scope guards documented as "records at drop" whose callers ignore the return; guard constructors without `#[must_use]`.
+**Examples:** firecracker (LatencyMetricsRecorder threads on virtio-mem plug/unplug/state paths — "Only `mem` regressed — `net/device.rs` and `block/virtio/request.rs` still bind with `let _metric = …`").
+
+### R47. Use the `Entry` API / `unwrap_or_default` on map lookups — Error handling / Idiom
+**Severity:** major
+**Rule:** Don't `map.get(&k).unwrap()` / `map.remove(&k).unwrap()` on a `HashMap`/`BTreeMap` unless the key is a compile-time invariant. On the snapshot-restore path in particular, use `entry(k).or_insert_with(...)`, `unwrap_or_else(|| Arc::new(Default::default()))`, or match on `Option` and return an error — a missing entry crafted by a construction-order change or an unexpected snapshot must not take down the VMM on the host restore path.
+**Why:** Recurring inline: "`metrics_guard.remove(&state.cid).unwrap()` will panic during snapshot restore if there is no entry for `state.cid`, taking down the VMM on the host restore path (e.g. a construction-order change or an unexpected snapshot). `connection.rs` already uses the graceful `entry(...).or_insert_with(...)` pattern — consider the `Entry` API or `unwrap_or_else(|| Arc::new(VsockDeviceMetrics::default()))` here." The project has explicit "connection resolves metrics from the global CID-keyed map" threads showing how easy it is to accidentally overwrite.
+**How to spot:** `.get(&k).unwrap()`, `.get_mut(&k).unwrap()`, `.remove(&k).unwrap()` on a map whose keys come from serialized state, snapshot fields, or user-facing identifiers; direct `insert(k, v)` where `entry(k).or_insert_with(...)` is idiomatic.
+**Examples:** firecracker (vsock per-device metrics refactor threads — CID map `remove().unwrap()` and duplicate-key insertion).
+
+### R48. Tests must not share global state (`OnceLock`, `static` maps); construct local instances — Testing
+**Severity:** major
+**Rule:** Unit tests must not read from or write to global singletons (`METRICS`, `LOGGER`, `OnceLock`, `static Mutex<HashMap<_, _>>`) as a way to observe the code under test. Have the module accept an owning `Arc<Metrics>` (or similar) parameter and let tests pass a fresh instance. `let _ = METRICS.set(...)` is a smell; the exact `assert_eq!(counter == 5)` becomes order-dependent under `cargo test` parallelism.
+**Why:** The per-device metrics refactor produced multiple inline blockers: "`test_rng_dev_metrics` drives the global `OnceLock` (`METRICS.set(...)` + `METRICS.get().unwrap()`), which isn't parallel-safe: whichever test initializes the `OnceLock` first wins the slot, so the exact `assert_eq!(host_rng_fails == 5)` becomes order-dependent" — repeated across `test_balloon_dev_metrics`, `test_max_pmem_dev_metrics`, `test_max_net_dev_metrics`, `test_signle_net_dev_metrics`, `test_vsock_default`. Reviewers point to `test_vsock_metrics_serialization` / `_aggregation` as the target pattern.
+**How to spot:** Test bodies that call `METRICS.set(...)` / `METRICS.get()`; `drop(METRICS.read()/write())` "fighting shared state" dances; identical CID/PEER constants across tests that all touch the same global map; assertions like `assert_eq!(GLOBAL.field.load(), N)`.
+**Examples:** firecracker#4709 (vsock metrics refactor, "Test — depends on global METRICS" thread series).
+
+### R49. Snapshot restore is defense-in-depth: validate cross-field invariants — Snapshot compatibility / Security
+**Severity:** major
+**Rule:** Snapshot files are trusted input (per `docs/snapshotting/snapshot-support.md`), but the restore path must still reject state combinations that are unreachable via the live API — e.g. `device_activated=true` together with `driver_status != DRIVER_OK`, or `queue_select` values past the device's queue count. Return a typed error; don't `unwrap`/`assert!` on restore.
+**Why:** Recent commit: "`virtio: pci: Validate driver_status consistency on snapshot restore — Reject snapshots where device_activated is true but driver_status is not DRIVER_OK. This combination is unreachable during normal operation but could be crafted in a modified snapshot to bypass the queue configuration write gate in update_queue_field()`. This could potentially allow post-activation queue mutations that lead to stale-pointer accesses. This change is merely an additional defense-in-depth hardening measure." Inline reviews on `send_transport_reset_event` / EVQ threads reinforce the pattern.
+**How to spot:** New fields added to a `*State` (serde/`Versionize`) struct without a cross-field validation step in the restore constructor; `Persist::restore` that unconditionally `unwrap`s into `Ok(Self { … })` with no consistency check; two related fields (active vs status, queue count vs queue_select) restored independently.
+**Examples:** firecracker (driver_status snapshot-restore validation commit; vsock EVQ transport-reset persistence thread).
+
+---
+
 ## Non-actionable (excluded)
 
-Approximately 5,000 entries (the bulk of the 4,703 `conversation` entries, plus a portion of the 228 `summary` entries that were single-word approvals like "lgtm" or "Thanks!", plus issue/PR template boilerplate copied through 850+ descriptions) are not actionable for code review. Specifically:
+Approximately 5,200 entries (the bulk of the 4,811 `conversation` entries, plus a portion of the 264 `summary` entries that were single-word approvals like "lgtm" or "Thanks!", plus issue/PR template boilerplate copied through 960+ descriptions) are not actionable for code review. Specifically:
 
-- **PR-template boilerplate** (~850 descriptions × identical License Acceptance + PR Checklist blocks).
-- **Approvals and acknowledgements** ("LGTM", "Thanks!", "Done", "Will do", "Good catch") across `conversation` and `summary`.
+- **PR-template boilerplate** (~960 descriptions × identical License Acceptance + PR Checklist blocks).
+- **Approvals and acknowledgements** ("LGTM", "Thanks!", "Done", "Will do", "Good catch", "Ack done in next revision") across `conversation` and `summary`.
 - **CI bot, dependabot, and release-bot updates** for version bumps and rerun-CI nudges.
 - **Off-topic Q&A in issues** (users asking how to run Docker in microVMs, how to install nping, kernel-config questions) — these aren't reviewer guidance.
 - **Long debugging transcripts** in issue bodies and inline comments (stack traces, kvm_sregs dumps) — context, not rules.
 
-These were excluded from rule extraction; rules R1–R44 were sourced from the substantive inline / commit / non-templated description / non-trivial summary subset (≈ 30,000 entries).
+These were excluded from rule extraction; rules R1–R49 were sourced from the substantive inline / commit / non-templated description / non-trivial summary subset (≈ 31,000 entries).

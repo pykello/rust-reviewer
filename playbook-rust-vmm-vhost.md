@@ -1,6 +1,6 @@
 # rust-vmm/vhost Reviewer Playbook
 
-_Generated from 2,604 entries (829 inline / 777 conversation / 109 summary / 192 description / 480 commit / 43 issue_body / 174 issue_comment) by 91 contributors, 2019-02 through 2026-05. Last updated: 2026-05-15._
+_Generated from 2,701 entries (889 inline / 803 conversation / 109 summary / 197 description / 485 commit / 43 issue_body / 175 issue_comment) by 91 contributors, 2019-02 through 2026-07. Last updated: 2026-07-09._
 
 ## How to use this playbook
 Walk every rule against the diff. Cite the rule number (e.g. R7) and link to an example from this repo when flagging an issue. This crate implements the vhost (kernel ioctl) and vhost-user (Unix socket protocol) FFIs, so reviews concentrate on (a) protocol/spec conformance, (b) `unsafe` correctness around byte-blob structs and raw FDs, (c) feature-negotiation state machines, and (d) the cross-crate (`vhost` / `vhost-user-backend`) API surface that downstream daemons depend on. The dominant reviewer voice is `stefano-garzarella` (736 entries), with secondary recurring critique from `jiangliu`, `germag`, `Ablu`, `sboeuf`, `slp`, `XanClic`, `aesteve-rh`, and `epilys`.
@@ -241,6 +241,20 @@ Walk every rule against the diff. Cite the rule number (e.g. R7) and link to an 
 **Why:** Low-volume but recurring nits.
 **How to spot:** `let buf = vec![0u8; N];` for a test fixture; `lock().unwrap().write()` where the body never mutates.
 **Examples:** [vhost#5790bed](https://github.com/rust-vmm/vhost/commit/5790bed767d43692dfabf667d1cd42043caa7bcc), [vhost#1288271](https://github.com/rust-vmm/vhost/pull/180#discussion_r1288271136).
+
+### R34. Validate FDs received over the socket before wrapping them in owned Rust types — Memory safety / Protocol conformance
+**Severity:** blocker
+**Rule:** Any FD received from a peer (`SET_BACKEND_REQ_FD`, `SET_VRING_KICK`/`CALL`, shared-object handles, GPU sockets) must be validated for domain (`AF_UNIX`) and type (`SOCK_STREAM`/`SOCK_DGRAM`) via `getsockopt(SOL_SOCKET, SO_DOMAIN/SO_TYPE)` before being handed to `UnixStream::from_raw_fd`, `File::from_raw_fd`, or similar. Prefer `BorrowedFd`/`OwnedFd` in the validator's signature so the borrow-checker enforces the check; return a rich, specific error (`NotUnixSocket`, `NotStreamSocket`, `InvalidSocketFd(io::Error)`).
+**Why:** `UnixStream::from_raw_fd` on the wrong socket type is a soundness / io-safety bug — the wrapper's invariants (blocking `read`, `shutdown`, `try_clone` semantics) are violated. Peers are untrusted.
+**How to spot:** New code path calling `*::from_raw_fd(fd)` where `fd` was pulled from `recvmsg`/`cmsg`; a `RawFd` parameter that is immediately handed to a wrapper without a domain/type check; a validator that takes `RawFd` instead of `BorrowedFd`/`OwnedFd`.
+**Examples:** [vhost#360](https://github.com/rust-vmm/vhost/pull/360), [vhost#349](https://github.com/rust-vmm/vhost/issues/349).
+
+### R35. Protocol feature-bit constants must match the upstream vhost-user spec bit-for-bit — Protocol conformance
+**Severity:** blocker
+**Rule:** When adding or editing a `VHOST_USER_PROTOCOL_F_*` (or virtio feature) bit, cross-check the numeric bit against the current QEMU vhost-user spec — if the spec assigns bit N to feature X, the crate MUST use bit N for feature X. Concurrent-spec merges frequently reshuffle bits, so cite the spec URL in the CHANGELOG and add a comment linking to the assigning patch.
+**Why:** A wrong bit silently negotiates a different feature with the peer — payload framing goes out of sync, leading to memory-safety issues in downstream code that trusts the negotiated set.
+**How to spot:** A new/changed `= 1 << N` bit constant without a spec citation; a bit that shifts the assignments of neighbouring bits; a CHANGELOG entry that doesn't call out a wire-visible constant change.
+**Examples:** [vhost#367 — SHMEM bit 21 vs 22](https://github.com/rust-vmm/vhost/pull/367).
 
 ## Non-actionable (excluded)
 Approximately 900 entries in the corpus are non-actionable for a code reviewer: routine merge/dependabot commits ("Merge pull request #…", "Bump rust-vmm-ci from …"), release-preparation commits ("Prepare for publishing v0.X", changelog/version-only bumps), CODEOWNERS edits, bot-generated dependency upgrades, conversational LGTM/ack replies on PR threads, and historical discussions of the QEMU spec that don't resolve into a code-review rule. They are excluded from the rule set because they describe project workflow that the bot can't materially evaluate against a diff. Notable categories:
